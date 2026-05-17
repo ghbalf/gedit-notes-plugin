@@ -12,6 +12,23 @@
 
 ---
 
+## Environment (READ FIRST)
+
+This machine exports a global `PYTHONPATH=/usr/lib/python3/dist-packages`,
+which prepends old system packages onto any venv and breaks `pytest`. A
+project venv exists at `.venv/` (git-ignored).
+
+**Canonical commands — use these exactly. Run from the worktree root:**
+
+- Run tests: `env -u PYTHONPATH .venv/bin/python -m pytest <args>`
+- Run any project Python: `env -u PYTHONPATH .venv/bin/python <args>`
+
+Wherever a task step below says `pytest ...`, run it as
+`env -u PYTHONPATH .venv/bin/python -m pytest ...`. Never invoke a bare
+`pytest` or system `python3` for this project.
+
+---
+
 ## File Structure
 
 | File | Responsibility |
