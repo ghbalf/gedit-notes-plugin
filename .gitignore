@@ -9,3 +9,6 @@ venv/
 # Editor / OS
 *.swp
 .DS_Store
+
+# Worktrees
+.worktrees/
