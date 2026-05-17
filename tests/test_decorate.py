@@ -64,3 +64,15 @@ def test_italic_star_variant_hides_single_star():
         Deco("hidden", 0, 1),
         Deco("hidden", 2, 3),
     ]
+
+
+def test_tag_inactive_hides_only_the_hash():
+    # "see #project here": tag span covers "#project" at 4..12
+    assert plan("see #project here", set()) == [
+        Deco("tag", 4, 12),
+        Deco("hidden", 4, 5),
+    ]
+
+
+def test_tag_active_keeps_hash():
+    assert plan("see #project here", {0}) == [Deco("tag", 4, 12)]

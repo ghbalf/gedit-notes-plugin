@@ -36,4 +36,8 @@ def plan(text, active_lines):
                 d = 2 if s.kind == "bold" else 1
                 out.append(Deco("hidden", s.start, s.start + d))
                 out.append(Deco("hidden", s.end - d, s.end))
+        elif s.kind == "tag":
+            out.append(Deco("tag", s.start, s.end))
+            if not active:
+                out.append(Deco("hidden", s.start, s.start + 1))
     return out
