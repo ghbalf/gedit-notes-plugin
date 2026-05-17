@@ -14,6 +14,52 @@ class Span:
 _FENCE_RE = re.compile(r"^\s*```")
 _HEADING_RE = re.compile(r"^(#{1,6})([ \t]+)(?=\S)")
 
+_INLINE = [
+    ("embed", re.compile(r"!\[\[([^\]|#]+?)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]")),
+    ("wikilink", re.compile(r"\[\[([^\]|#]+?)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]")),
+]
+
+
+def _make_span(kind, m, base):
+    s, e = base + m.start(), base + m.end()
+    if kind in ("wikilink", "embed"):
+        return Span(
+            kind,
+            s,
+            e,
+            {
+                "target": m.group(1).strip(),
+                "heading": (m.group(2) or "").strip() or None,
+                "alias": (m.group(3) or "").strip() or None,
+            },
+        )
+    return Span(kind, s, e, {})
+
+
+def _scan_inline(line, line_start):
+    spans = []
+    i, n = 0, len(line)
+    while i < n:
+        best = None
+        for idx, (kind, rx) in enumerate(_INLINE):
+            m = rx.search(line, i)
+            if m and (best is None or m.start() < best[0]):
+                best = (m.start(), idx, m, kind)
+        if best is None:
+            break
+        _start, _idx, m, kind = best
+        bs = 0
+        k = m.start() - 1
+        while k >= 0 and line[k] == "\\":
+            bs += 1
+            k -= 1
+        if bs % 2 == 1:
+            i = m.start() + 1
+            continue
+        spans.append(_make_span(kind, m, line_start))
+        i = m.end()
+    return spans
+
 
 def parse_line_spans(line, line_start, in_fence):
     """Parse one line. Returns (spans, new_in_fence)."""
@@ -33,4 +79,4 @@ def parse_line_spans(line, line_start, in_fence):
                 {"level": len(m.group(1)), "text_start": line_start + m.end(2)},
             )
         ], in_fence
-    return [], in_fence
+    return _scan_inline(line, line_start), in_fence
