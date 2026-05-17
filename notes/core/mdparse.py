@@ -17,6 +17,10 @@ _HEADING_RE = re.compile(r"^(#{1,6})([ \t]+)(?=\S)")
 _INLINE = [
     ("embed", re.compile(r"!\[\[([^\]|#]+?)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]")),
     ("wikilink", re.compile(r"\[\[([^\]|#]+?)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]")),
+    ("image", re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")),
+    ("code_inline", re.compile(r"`([^`]+)`")),
+    ("bold", re.compile(r"\*\*(.+?)\*\*")),
+    ("italic", re.compile(r"\*(.+?)\*|_(.+?)_")),
 ]
 
 
@@ -33,6 +37,8 @@ def _make_span(kind, m, base):
                 "alias": (m.group(3) or "").strip() or None,
             },
         )
+    if kind == "image":
+        return Span(kind, s, e, {"alt": m.group(1), "src": m.group(2)})
     return Span(kind, s, e, {})
 
 
