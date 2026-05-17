@@ -1,4 +1,4 @@
-from notes.core.decorate import Deco, plan
+from notes.core.decorate import Deco, plan, plan_from
 
 
 def test_heading_inactive_styles_line_and_hides_prefix():
@@ -122,9 +122,6 @@ def test_embed_active_reveals_brackets():
     assert plan("![[Note]]", {0}) == [Deco("link", 0, 9)]
 
 
-from notes.core.decorate import plan_from
-
-
 def test_plan_from_reports_entering_fence_state_per_line():
     text = "# A\n```\ncode\n```\n# B"
     decos, fence_in = plan_from(text, 0, False, set())
@@ -133,7 +130,7 @@ def test_plan_from_reports_entering_fence_state_per_line():
     # both headings decorated (inactive), fence lines untouched
     assert Deco("h1", 0, 3) in decos
     assert Deco("h1", 17, 20) in decos
-    assert all(d.tag != "hidden" or d.start != 4 for d in decos)
+    assert not any(4 <= d.start <= 16 for d in decos)
 
 
 def test_plan_from_starting_midway_uses_incoming_fence_state():

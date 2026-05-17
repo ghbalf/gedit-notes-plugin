@@ -9,7 +9,7 @@ import os
 from gi.repository import GLib, GObject, Gedit, Pango
 
 from . import config
-from .core import decorate
+from .core.decorate import plan_from
 
 # tag name -> GtkTextTag construct properties. Priority is raised to the
 # top after creation so these win over gedit's syntax highlighter while
@@ -38,6 +38,8 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
         self._buf = None
         self._handlers = []
         self._timeout = 0
+        self._fence_in = []
+        self._dirty = None
 
     # -- libpeas lifecycle ------------------------------------------------
 
@@ -53,9 +55,9 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
 
         # Wire UNCONDITIONALLY (spike fact 1: language is None at activate).
         self._handlers = [
-            buf.connect("changed", self._schedule),
+            buf.connect("changed", self._on_changed),
             buf.connect("notify::cursor-position", self._schedule),
-            buf.connect("notify::language", self._schedule),
+            buf.connect("notify::language", self._on_lang),
         ]
         self._redecorate()
 
@@ -122,17 +124,57 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
 
     # -- decoration -------------------------------------------------------
 
+    def _on_lang(self, *_):
+        self._fence_in = []      # language changed: caches invalid
+        self._dirty = 0
+        self._schedule()
+
+    def _on_changed(self, buf, *_):
+        ins = buf.get_iter_at_mark(buf.get_insert()).get_line()
+        self._dirty = ins if self._dirty is None else min(self._dirty, ins)
+        self._schedule()
+
+    def _retag_range(self, buf, first_line, decos):
+        i0 = buf.get_iter_at_line(first_line)
+        end = buf.get_end_iter()
+        for name in _TAGS:
+            buf.remove_tag_by_name(name, i0, end)
+        for d in decos:
+            buf.apply_tag_by_name(
+                d.tag, buf.get_iter_at_offset(d.start),
+                buf.get_iter_at_offset(d.end))
+
     def _redecorate(self):
         buf = self._buf
         if buf is None:
             return
-        start, end = buf.get_bounds()
-        for name in _TAGS:  # full reset (incremental path: Task 8)
-            buf.remove_tag_by_name(name, start, end)
         if not self._enabled():
+            s, e = buf.get_bounds()
+            for name in _TAGS:
+                buf.remove_tag_by_name(name, s, e)
+            self._fence_in = []
             return
-        text = buf.get_text(start, end, True)
-        for d in decorate.plan(text, self._active_lines()):
-            i0 = buf.get_iter_at_offset(d.start)
-            i1 = buf.get_iter_at_offset(d.end)
-            buf.apply_tag_by_name(d.tag, i0, i1)
+        s, e = buf.get_bounds()
+        text = buf.get_text(s, e, True)
+        nlines = buf.get_line_count()
+        active = self._active_lines()
+
+        # Decide the first line to re-plan. Cursor-only moves (_dirty None)
+        # still need reveal/hide updates, but those are cheap; for
+        # correctness with bounded cost, re-plan from the smaller of
+        # (dirty line, 0 if cache stale).
+        if not self._fence_in or len(self._fence_in) != nlines:
+            first = 0
+            in_fence = False
+        elif self._dirty is not None:
+            first = self._dirty
+            in_fence = self._fence_in[first]
+        else:
+            first = 0  # cursor move with valid cache: re-plan all (cheap:
+            in_fence = False  # only active set changed; spans unchanged)
+
+        decos, fence_tail = plan_from(text, first, in_fence, active)
+        self._fence_in = (self._fence_in[:first] + fence_tail
+                          if first else fence_tail)
+        self._dirty = None
+        self._retag_range(buf, first, decos)
