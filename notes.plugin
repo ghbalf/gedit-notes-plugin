@@ -1,0 +1,8 @@
+[Plugin]
+Loader=python3
+Module=notes
+Name=Notes (Obsidian-style)
+Description=Wikilinks, backlinks, vault search and in-place Markdown reading
+Authors=Alfred Mickautsch
+Copyright=Copyright © 2026 Alfred Mickautsch
+IAge=3

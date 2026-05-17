@@ -12,6 +12,32 @@
 
 ---
 
+## Environment (READ FIRST)
+
+This machine exports a global `PYTHONPATH=/usr/lib/python3/dist-packages`,
+which prepends old system packages onto any venv and breaks `pytest`. A
+project venv exists at `.venv/` (git-ignored).
+
+The venv MUST be created with `--system-site-packages` so that `gi`
+(PyGObject, system-only) is importable for the `IndexService` tests
+(Task 12+). venv-local packages still win because a `--system-site-packages`
+venv places its own site-packages ahead of the system ones on `sys.path`;
+combined with `env -u PYTHONPATH` this keeps venv `pytest`/`pluggy` (new)
+shadowing the old system copies while `gi` resolves from the system. To
+rebuild: `python3 -m venv --system-site-packages .venv && env -u PYTHONPATH
+.venv/bin/python -m pip install --upgrade pip pytest`.
+
+**Canonical commands — use these exactly. Run from the worktree root:**
+
+- Run tests: `env -u PYTHONPATH .venv/bin/python -m pytest <args>`
+- Run any project Python: `env -u PYTHONPATH .venv/bin/python <args>`
+
+Wherever a task step below says `pytest ...`, run it as
+`env -u PYTHONPATH .venv/bin/python -m pytest ...`. Never invoke a bare
+`pytest` or system `python3` for this project.
+
+---
+
 ## File Structure
 
 | File | Responsibility |
@@ -113,19 +139,22 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'notes.core'` (package 
 - [ ] **Step 7: Write `tests/conftest.py`**
 
 ```python
-import os
 import pytest
 
 
 @pytest.fixture(autouse=True)
 def isolated_config(tmp_path, monkeypatch):
-    """Point notes.config at a throwaway dir so tests never touch real config."""
-    cfg_dir = tmp_path / "config" / "gedit-notes"
-    monkeypatch.setenv("HOME", str(tmp_path / "config" / ".." ))
-    # Direct override is set per-test where needed; see test_config.py.
-    yield
-    if os.path.isdir(cfg_dir):
-        pass
+    """Safety net so no test can read or write the real
+    ~/.config/gedit-notes. notes.config does not exist until a later task,
+    so do nothing until it is importable; tests that need specific config
+    still override notes.config._PATH explicitly."""
+    try:
+        import notes.config as config
+    except Exception:
+        return
+    cfg_dir = tmp_path / "gedit-notes"
+    monkeypatch.setattr(config, "_DIR", str(cfg_dir), raising=False)
+    monkeypatch.setattr(config, "_PATH", str(cfg_dir / "config.json"), raising=False)
 ```
 
 - [ ] **Step 8: Run test to verify it passes**
@@ -504,7 +533,7 @@ def by_kind(spans, kind):
 
 def test_tag_recognized_after_space_not_in_heading():
     spans = parse_spans("text #project/sub more")
-    assert by_kind(spans, "tag") == [Span("tag", 5, 18, {"name": "project/sub"})]
+    assert by_kind(spans, "tag") == [Span("tag", 5, 17, {"name": "project/sub"})]
 
 
 def test_hash_heading_is_not_a_tag():
