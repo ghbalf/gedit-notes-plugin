@@ -120,3 +120,27 @@ def test_embed_active_reveals_brackets():
     # code-review follow-up: mirror test_wikilink_active_reveals_brackets
     # so the active-embed path is pinned before the later refactor
     assert plan("![[Note]]", {0}) == [Deco("link", 0, 9)]
+
+
+from notes.core.decorate import plan_from
+
+
+def test_plan_from_reports_entering_fence_state_per_line():
+    text = "# A\n```\ncode\n```\n# B"
+    decos, fence_in = plan_from(text, 0, False, set())
+    # entering-fence flag for lines 0..4
+    assert fence_in == [False, False, True, True, False]
+    # both headings decorated (inactive), fence lines untouched
+    assert Deco("h1", 0, 3) in decos
+    assert Deco("h1", 17, 20) in decos
+    assert all(d.tag != "hidden" or d.start != 4 for d in decos)
+
+
+def test_plan_from_starting_midway_uses_incoming_fence_state():
+    text = "x\ncode inside\n```\n# After"
+    # resume at line 1 already inside a fence. plan_from returns entries
+    # ONLY for the lines it parsed (start_line..end) = lines 1,2,3 -> 3
+    # entries. line 3 is a heading at absolute offset 18 (span 18..25).
+    decos, fence_in = plan_from(text, 1, True, set())
+    assert fence_in == [True, True, False]
+    assert Deco("h1", 18, 25) in decos
