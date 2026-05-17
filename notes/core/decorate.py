@@ -28,4 +28,12 @@ def plan(text, active_lines):
             out.append(Deco(f"h{s.data['level']}", s.start, s.end))
             if not active:
                 out.append(Deco("hidden", s.start, s.data["text_start"]))
+        elif s.kind in ("bold", "italic", "code_inline"):
+            style = {"bold": "bold", "italic": "italic",
+                     "code_inline": "code"}[s.kind]
+            out.append(Deco(style, s.start, s.end))
+            if not active:
+                d = 2 if s.kind == "bold" else 1
+                out.append(Deco("hidden", s.start, s.start + d))
+                out.append(Deco("hidden", s.end - d, s.end))
     return out

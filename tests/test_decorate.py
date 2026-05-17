@@ -19,3 +19,25 @@ def test_heading_level_and_second_line_offsets():
         Deco("hidden", 0, 2),
         Deco("h3", 4, 11),
     ]
+
+
+def test_bold_inactive_hides_both_double_stars():
+    # "a **b** c": bold span at 2..7 ("**b**")
+    assert plan("a **b** c", set()) == [
+        Deco("bold", 2, 7),
+        Deco("hidden", 2, 4),
+        Deco("hidden", 5, 7),
+    ]
+
+
+def test_bold_active_keeps_stars_visible():
+    assert plan("a **b** c", {0}) == [Deco("bold", 2, 7)]
+
+
+def test_italic_star_and_underscore_hide_single_delimiter():
+    # "_i_" span 0..3
+    assert plan("_i_", set()) == [
+        Deco("italic", 0, 3),
+        Deco("hidden", 0, 1),
+        Deco("hidden", 2, 3),
+    ]
