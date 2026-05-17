@@ -98,3 +98,25 @@ def test_embed_inactive_hides_bang_brackets_and_close():
 
 def test_wikilink_active_reveals_brackets():
     assert plan("[[Note]]", {0}) == [Deco("link", 0, 8)]
+
+
+def test_fenced_code_block_gets_no_decorations():
+    text = "```\n# not a heading\n**not bold**\n```"
+    assert plan(text, set()) == []
+
+
+def test_image_span_is_not_decorated_here():
+    # image rendering is Plan 2c; planner must emit nothing for it
+    assert plan("![alt](pic.png)", set()) == []
+
+
+def test_text_after_closing_fence_decorates_again():
+    text = "```\ncode\n```\n# Real"
+    # only the heading on line 3 is decorated; line 3 inactive
+    assert plan(text, set()) == [Deco("h1", 13, 19), Deco("hidden", 13, 15)]
+
+
+def test_embed_active_reveals_brackets():
+    # code-review follow-up: mirror test_wikilink_active_reveals_brackets
+    # so the active-embed path is pinned before the later refactor
+    assert plan("![[Note]]", {0}) == [Deco("link", 0, 9)]
