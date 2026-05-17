@@ -53,9 +53,13 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
                 tag = buf.create_tag(name, **props)
                 tag.set_priority(table.get_size() - 1)
 
-        # Wire UNCONDITIONALLY (spike fact 1: language is None at activate).
+        # Pre-edit signals give the TRUE earliest modified line (lines
+        # before it are unmodified, so the cached entering-fence state at
+        # that line stays valid). "changed" fires post-edit and would
+        # mis-locate multi-line same-line-count replacements.
         self._handlers = [
-            buf.connect("changed", self._on_changed),
+            buf.connect("insert-text", self._on_edit),
+            buf.connect("delete-range", self._on_edit),
             buf.connect("notify::cursor-position", self._schedule),
             buf.connect("notify::language", self._on_lang),
         ]
@@ -129,9 +133,11 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
         self._dirty = 0
         self._schedule()
 
-    def _on_changed(self, buf, *_):
-        ins = buf.get_iter_at_mark(buf.get_insert()).get_line()
-        self._dirty = ins if self._dirty is None else min(self._dirty, ins)
+    def _on_edit(self, buf, it, *_):
+        # it == location (insert-text) or range start (delete-range), both
+        # the earliest line this edit touches. min() coalesces a burst.
+        ln = it.get_line()
+        self._dirty = ln if self._dirty is None else min(self._dirty, ln)
         self._schedule()
 
     def _retag_range(self, buf, first_line, decos):
@@ -170,8 +176,9 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
             first = self._dirty
             in_fence = self._fence_in[first]
         else:
-            first = 0  # cursor move with valid cache: re-plan all (cheap:
-            in_fence = False  # only active set changed; spans unchanged)
+            # cursor move, no dirty line: full re-plan (active set changed)
+            first = 0
+            in_fence = False
 
         decos, fence_tail = plan_from(text, first, in_fence, active)
         self._fence_in = (self._fence_in[:first] + fence_tail

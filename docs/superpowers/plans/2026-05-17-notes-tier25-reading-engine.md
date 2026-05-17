@@ -760,15 +760,20 @@ Expected: PASS (20 passed — 18 existing decorate tests + 2 new `plan_from` tes
 
 - [ ] **Step 5: Wire incremental redraw into `notes/view.py`**
 
-Add a per-line fence cache and use `plan_from` from the first changed line to the convergence point. Replace the `_redecorate` method and add `__init__` state + a `changed` handler that records the first dirty line:
+Add a per-line fence cache and use `plan_from` from the first changed line to the convergence point. Replace the `_redecorate` method and add `__init__` state + a pre-edit handler that records the first dirty line. Pre-edit signals (`insert-text`, `delete-range`) are used instead of the post-edit `changed` signal to capture the TRUE earliest modified line: for multi-line same-line-count replacements spanning a fenced-code boundary, the post-edit `changed` handler reads the insert mark after the edit and can point past the first modified line, causing `self._fence_in[_dirty]` to return a stale fence state and producing wrong decoration or a corrupted cache; pre-edit signals deliver the iter before the change, making `it.get_line()` provably correct.
 
 In `__init__`, add: `self._fence_in = []` and `self._dirty = None`.
 
 Replace the three `buf.connect(...)` lines in `do_activate` with:
 
 ```python
+        # Pre-edit signals give the TRUE earliest modified line (lines
+        # before it are unmodified, so the cached entering-fence state at
+        # that line stays valid). "changed" fires post-edit and would
+        # mis-locate multi-line same-line-count replacements.
         self._handlers = [
-            buf.connect("changed", self._on_changed),
+            buf.connect("insert-text", self._on_edit),
+            buf.connect("delete-range", self._on_edit),
             buf.connect("notify::cursor-position", self._schedule),
             buf.connect("notify::language", self._on_lang),
         ]
@@ -782,9 +787,11 @@ Add these methods (and delete the old `_redecorate`):
         self._dirty = 0
         self._schedule()
 
-    def _on_changed(self, buf, *_):
-        ins = buf.get_iter_at_mark(buf.get_insert()).get_line()
-        self._dirty = ins if self._dirty is None else min(self._dirty, ins)
+    def _on_edit(self, buf, it, *_):
+        # it == location (insert-text) or range start (delete-range), both
+        # the earliest line this edit touches. min() coalesces a burst.
+        ln = it.get_line()
+        self._dirty = ln if self._dirty is None else min(self._dirty, ln)
         self._schedule()
 
     def _retag_range(self, buf, first_line, decos):
@@ -823,8 +830,9 @@ Add these methods (and delete the old `_redecorate`):
             first = self._dirty
             in_fence = self._fence_in[first]
         else:
-            first = 0  # cursor move with valid cache: re-plan all (cheap:
-            in_fence = False  # only active set changed; spans unchanged)
+            # cursor move, no dirty line: full re-plan (active set changed)
+            first = 0
+            in_fence = False
 
         decos, fence_tail = plan_from(text, first, in_fence, active)
         self._fence_in = (self._fence_in[:first] + fence_tail
