@@ -41,3 +41,26 @@ def test_italic_star_and_underscore_hide_single_delimiter():
         Deco("hidden", 0, 1),
         Deco("hidden", 2, 3),
     ]
+
+
+def test_inline_code_hides_single_backticks():
+    # "`x`" span 0..3
+    assert plan("`x`", set()) == [
+        Deco("code", 0, 3),
+        Deco("hidden", 0, 1),
+        Deco("hidden", 2, 3),
+    ]
+
+
+def test_inline_code_active_reveals_backticks():
+    assert plan("`x`", {0}) == [Deco("code", 0, 3)]
+
+
+def test_italic_star_variant_hides_single_star():
+    # code-review follow-up: cover the *...* branch of mdparse's italic regex
+    # (the existing italic test only covers _..._)
+    assert plan("*i*", set()) == [
+        Deco("italic", 0, 3),
+        Deco("hidden", 0, 1),
+        Deco("hidden", 2, 3),
+    ]
