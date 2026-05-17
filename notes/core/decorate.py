@@ -40,4 +40,10 @@ def plan(text, active_lines):
             out.append(Deco("tag", s.start, s.end))
             if not active:
                 out.append(Deco("hidden", s.start, s.start + 1))
+        elif s.kind in ("wikilink", "embed"):
+            out.append(Deco("link", s.start, s.end))
+            if not active:
+                head = 3 if s.kind == "embed" else 2
+                out.append(Deco("hidden", s.start, s.start + head))
+                out.append(Deco("hidden", s.end - 2, s.end))
     return out

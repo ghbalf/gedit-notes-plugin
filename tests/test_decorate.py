@@ -76,3 +76,25 @@ def test_tag_inactive_hides_only_the_hash():
 
 def test_tag_active_keeps_hash():
     assert plan("see #project here", {0}) == [Deco("tag", 4, 12)]
+
+
+def test_wikilink_inactive_hides_double_brackets():
+    # "[[Note]]" span 0..8
+    assert plan("[[Note]]", set()) == [
+        Deco("link", 0, 8),
+        Deco("hidden", 0, 2),
+        Deco("hidden", 6, 8),
+    ]
+
+
+def test_embed_inactive_hides_bang_brackets_and_close():
+    # "![[Note]]" span 0..9 ; opening "![[" = 3 chars, closing "]]" = 2
+    assert plan("![[Note]]", set()) == [
+        Deco("link", 0, 9),
+        Deco("hidden", 0, 3),
+        Deco("hidden", 7, 9),
+    ]
+
+
+def test_wikilink_active_reveals_brackets():
+    assert plan("[[Note]]", {0}) == [Deco("link", 0, 8)]
