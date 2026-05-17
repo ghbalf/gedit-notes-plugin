@@ -1,4 +1,33 @@
-from gi.repository import GObject, Gedit
+"""Tier 2.5 reading engine — thin GTK adapter over notes.core.decorate.
+
+Maps the pure planner's Deco list onto GtkTextTags on the live buffer.
+Gated to Markdown documents under the configured vault. All decision
+logic lives in notes.core.decorate (headless-tested); this file is the
+irreducible gedit plumbing, verified by the Task 8 smoke checklist."""
+import os
+
+from gi.repository import GLib, GObject, Gedit, Pango
+
+from . import config
+from .core import decorate
+
+# tag name -> GtkTextTag construct properties. Priority is raised to the
+# top after creation so these win over gedit's syntax highlighter while
+# it keeps colouring (spike fact 2).
+_TAGS = {
+    "h1": {"scale": 2.0, "weight": Pango.Weight.BOLD},
+    "h2": {"scale": 1.6, "weight": Pango.Weight.BOLD},
+    "h3": {"scale": 1.3, "weight": Pango.Weight.BOLD},
+    "h4": {"scale": 1.15, "weight": Pango.Weight.BOLD},
+    "h5": {"scale": 1.05, "weight": Pango.Weight.BOLD},
+    "h6": {"scale": 1.0, "weight": Pango.Weight.BOLD},
+    "bold": {"weight": Pango.Weight.BOLD},
+    "italic": {"style": Pango.Style.ITALIC},
+    "code": {"family": "monospace"},
+    "link": {"foreground": "#3584e4", "underline": Pango.Underline.SINGLE},
+    "tag": {"foreground": "#3584e4"},
+    "hidden": {"invisible": True},
+}
 
 
 class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
@@ -6,10 +35,99 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
 
     def __init__(self):
         GObject.Object.__init__(self)
+        self._buf = None
+        self._handlers = []
+        self._timeout = 0
+
+    # -- libpeas lifecycle ------------------------------------------------
 
     def do_activate(self):
-        # Tier 2.5 decoration engine is implemented in Plan 2.
-        pass
+        buf = self.view.get_buffer()
+        self._buf = buf
+
+        table = buf.get_tag_table()
+        for name, props in _TAGS.items():
+            if table.lookup(name) is None:
+                tag = buf.create_tag(name, **props)
+                tag.set_priority(table.get_size() - 1)
+
+        # Wire UNCONDITIONALLY (spike fact 1: language is None at activate).
+        self._handlers = [
+            buf.connect("changed", self._schedule),
+            buf.connect("notify::cursor-position", self._schedule),
+            buf.connect("notify::language", self._schedule),
+        ]
+        self._redecorate()
 
     def do_deactivate(self):
-        pass
+        if self._timeout:
+            GLib.source_remove(self._timeout)
+            self._timeout = 0
+        buf = self._buf
+        if buf is None:
+            return
+        for hid in self._handlers:
+            buf.disconnect(hid)
+        self._handlers = []
+        start, end = buf.get_bounds()
+        for name in _TAGS:
+            buf.remove_tag_by_name(name, start, end)
+        self._buf = None
+
+    # -- debounce ---------------------------------------------------------
+
+    def _schedule(self, *_):
+        if self._timeout:
+            return  # coalesce the burst
+        self._timeout = GLib.timeout_add(40, self._flush)
+
+    def _flush(self):
+        self._timeout = 0
+        self._redecorate()
+        return False  # one-shot
+
+    # -- gating -----------------------------------------------------------
+
+    def _enabled(self):
+        buf = self._buf
+        if buf is None:
+            return False
+        lang = buf.get_language()
+        if lang is None or lang.get_id() != "markdown":
+            return False
+        vault = config.load().get("vault_path", "")
+        if not vault:
+            return False
+        gfile = buf.get_file().get_location()
+        if gfile is None:
+            return False  # unsaved buffer: no path to vault-check
+        path = os.path.realpath(gfile.get_path())
+        return path.startswith(os.path.realpath(vault) + os.sep)
+
+    # -- active (reveal) lines -------------------------------------------
+
+    def _active_lines(self):
+        buf = self._buf
+        active = {buf.get_iter_at_mark(buf.get_insert()).get_line()}
+        sel = buf.get_selection_bounds()
+        if sel:
+            for ln in range(sel[0].get_line(), sel[1].get_line() + 1):
+                active.add(ln)
+        return active
+
+    # -- decoration -------------------------------------------------------
+
+    def _redecorate(self):
+        buf = self._buf
+        if buf is None:
+            return
+        start, end = buf.get_bounds()
+        for name in _TAGS:  # full reset (incremental path: Task 8)
+            buf.remove_tag_by_name(name, start, end)
+        if not self._enabled():
+            return
+        text = buf.get_text(start, end, True)
+        for d in decorate.plan(text, self._active_lines()):
+            i0 = buf.get_iter_at_offset(d.start)
+            i1 = buf.get_iter_at_offset(d.end)
+            buf.apply_tag_by_name(d.tag, i0, i1)
