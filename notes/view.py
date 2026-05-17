@@ -133,7 +133,7 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
         self._dirty = 0
         self._schedule()
 
-    def _on_edit(self, buf, it, *_):
+    def _on_edit(self, _buf, it, *_):
         # it == location (insert-text) or range start (delete-range), both
         # the earliest line this edit touches. min() coalesces a burst.
         ln = it.get_line()
