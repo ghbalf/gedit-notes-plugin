@@ -31,3 +31,27 @@ class VaultModel:
 
     def titles(self):
         return [(p, m.title) for p, m in self._notes.items()]
+
+    def resolve(self, target):
+        target = (target or "").strip()
+        if target.endswith(".md"):
+            target = target[:-3]
+        if not target:
+            return None
+        cands = list(self._notes)
+
+        def pick(matches):
+            return min(matches, key=lambda p: (p.count("/"), p)) if matches else None
+
+        exact = [p for p in cands if _stem(p) == target]
+        if exact:
+            return pick(exact)
+        ci = [p for p in cands if _stem(p).lower() == target.lower()]
+        if ci:
+            return pick(ci)
+        tl = target.lower()
+        fq = [
+            p for p in cands
+            if os.path.splitext(p)[0].lower().replace(os.sep, "/").endswith(tl)
+        ]
+        return pick(fq)
