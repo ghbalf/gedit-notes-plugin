@@ -1,0 +1,31 @@
+"""Pure decoration planner. No gi imports. Character offsets throughout.
+
+Turns document text + the set of "active" (reveal) line numbers into an
+ordered list of Deco(tag, start, end) instructions. The view adapter maps
+these to GtkTextTags. Pure so it is headlessly unit-testable (spec §11)."""
+from dataclasses import dataclass
+
+from . import mdparse
+
+
+@dataclass(frozen=True)
+class Deco:
+    tag: str    # h1..h6 | bold | italic | code | link | tag | hidden
+    start: int  # inclusive character offset
+    end: int    # exclusive character offset
+
+
+def _line_of(text, offset):
+    return text.count("\n", 0, offset)
+
+
+def plan(text, active_lines):
+    """text + set[int] active line numbers -> list[Deco]."""
+    out = []
+    for s in mdparse.parse_spans(text):
+        active = _line_of(text, s.start) in active_lines
+        if s.kind == "heading":
+            out.append(Deco(f"h{s.data['level']}", s.start, s.end))
+            if not active:
+                out.append(Deco("hidden", s.start, s.data["text_start"]))
+    return out
