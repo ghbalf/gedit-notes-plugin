@@ -682,11 +682,13 @@ def test_plan_from_reports_entering_fence_state_per_line():
 
 def test_plan_from_starting_midway_uses_incoming_fence_state():
     text = "x\ncode inside\n```\n# After"
-    # pretend we resume at line 1 already inside a fence
+    # resume at line 1 already inside a fence. plan_from returns entries
+    # ONLY for the lines it parsed (start_line..end) = lines 1,2,3 -> 3
+    # entries. line 1 is inside the fence, line 2 closes it, line 3 is a
+    # heading at absolute offset 18 ("# After", span 18..25).
     decos, fence_in = plan_from(text, 1, True, set())
-    # line 1 & 2 are in/closing fence -> no decos; line 3 heading decorated
-    assert fence_in == [True, True, False, False]
-    assert Deco("h1", 19, 26) in decos
+    assert fence_in == [True, True, False]
+    assert Deco("h1", 18, 25) in decos
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -754,7 +756,7 @@ def plan_from(text, start_line, in_fence, active_lines):
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `env -u PYTHONPATH .venv/bin/python -m pytest tests/test_decorate.py -v`
-Expected: PASS (20 passed — 16 existing `plan` tests + 4 new, all green; the refactor is behaviour-preserving)
+Expected: PASS (20 passed — 18 existing decorate tests + 2 new `plan_from` tests; the `_emit` refactor MUST keep all 18 existing `plan` tests green — behaviour-preserving)
 
 - [ ] **Step 5: Wire incremental redraw into `notes/view.py`**
 
@@ -842,7 +844,7 @@ from .core.decorate import plan, plan_from  # noqa: F401  (plan kept for parity)
 - [ ] **Step 6: Byte-compile and run the full suite**
 
 Run: `env -u PYTHONPATH .venv/bin/python -m py_compile notes/view.py && env -u PYTHONPATH .venv/bin/python -m pytest -q`
-Expected: `py_compile` clean; pytest PASS (53 + 4 = 57 total: 37 foundation + 20 decorate).
+Expected: `py_compile` clean; pytest PASS (55 + 2 = 57 total: 37 foundation + 20 decorate). The view.py wiring changes no test counts.
 
 - [ ] **Step 7: Re-run the Task 8a smoke checklist**
 
