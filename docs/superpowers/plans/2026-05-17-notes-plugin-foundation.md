@@ -18,6 +18,15 @@ This machine exports a global `PYTHONPATH=/usr/lib/python3/dist-packages`,
 which prepends old system packages onto any venv and breaks `pytest`. A
 project venv exists at `.venv/` (git-ignored).
 
+The venv MUST be created with `--system-site-packages` so that `gi`
+(PyGObject, system-only) is importable for the `IndexService` tests
+(Task 12+). venv-local packages still win because a `--system-site-packages`
+venv places its own site-packages ahead of the system ones on `sys.path`;
+combined with `env -u PYTHONPATH` this keeps venv `pytest`/`pluggy` (new)
+shadowing the old system copies while `gi` resolves from the system. To
+rebuild: `python3 -m venv --system-site-packages .venv && env -u PYTHONPATH
+.venv/bin/python -m pip install --upgrade pip pytest`.
+
 **Canonical commands — use these exactly. Run from the worktree root:**
 
 - Run tests: `env -u PYTHONPATH .venv/bin/python -m pytest <args>`
