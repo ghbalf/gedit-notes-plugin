@@ -55,3 +55,19 @@ class VaultModel:
             if os.path.splitext(p)[0].lower().replace(os.sep, "/").endswith(tl)
         ]
         return pick(fq)
+
+    def backlinks(self, path):
+        out = []
+        for src, meta in self._notes.items():
+            if src == path:
+                continue
+            if any(self.resolve(t) == path for t in meta.links):
+                out.append(src)
+        return sorted(out)
+
+    def tags(self):
+        result = {}
+        for p, meta in self._notes.items():
+            for t in meta.tags:
+                result.setdefault(t, []).append(p)
+        return {t: sorted(ps) for t, ps in sorted(result.items())}
