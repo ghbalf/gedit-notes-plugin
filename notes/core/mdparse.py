@@ -12,6 +12,7 @@ class Span:
 
 
 _FENCE_RE = re.compile(r"^\s*```")
+_HEADING_RE = re.compile(r"^(#{1,6})([ \t]+)(?=\S)")
 
 
 def parse_line_spans(line, line_start, in_fence):
@@ -22,4 +23,14 @@ def parse_line_spans(line, line_start, in_fence):
         )
     if in_fence:
         return [Span("code_fence", line_start, line_start + len(line), {})], in_fence
+    m = _HEADING_RE.match(line)
+    if m:
+        return [
+            Span(
+                "heading",
+                line_start,
+                line_start + len(line),
+                {"level": len(m.group(1)), "text_start": line_start + m.end(2)},
+            )
+        ], in_fence
     return [], in_fence
