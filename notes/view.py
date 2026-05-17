@@ -77,6 +77,8 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
     # -- debounce ---------------------------------------------------------
 
     def _schedule(self, *_):
+        # self._timeout == 0 means "no pending flush" (GLib.timeout_add
+        # never returns 0), so a truthy value = a flush already queued.
         if self._timeout:
             return  # coalesce the burst
         self._timeout = GLib.timeout_add(40, self._flush)
@@ -98,7 +100,10 @@ class NotesViewActivatable(GObject.Object, Gedit.ViewActivatable):
         vault = config.load().get("vault_path", "")
         if not vault:
             return False
-        gfile = buf.get_file().get_location()
+        gfile_obj = buf.get_file()
+        if gfile_obj is None:
+            return False
+        gfile = gfile_obj.get_location()
         if gfile is None:
             return False  # unsaved buffer: no path to vault-check
         path = os.path.realpath(gfile.get_path())
