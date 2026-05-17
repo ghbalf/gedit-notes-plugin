@@ -524,7 +524,7 @@ def by_kind(spans, kind):
 
 def test_tag_recognized_after_space_not_in_heading():
     spans = parse_spans("text #project/sub more")
-    assert by_kind(spans, "tag") == [Span("tag", 5, 18, {"name": "project/sub"})]
+    assert by_kind(spans, "tag") == [Span("tag", 5, 17, {"name": "project/sub"})]
 
 
 def test_hash_heading_is_not_a_tag():

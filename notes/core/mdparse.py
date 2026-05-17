@@ -21,6 +21,7 @@ _INLINE = [
     ("code_inline", re.compile(r"`([^`]+)`")),
     ("bold", re.compile(r"\*\*(.+?)\*\*")),
     ("italic", re.compile(r"\*(.+?)\*|_(.+?)_")),
+    ("tag", re.compile(r"(?<![^\s])#([A-Za-z0-9_][A-Za-z0-9_/-]*)")),
 ]
 
 
@@ -39,6 +40,8 @@ def _make_span(kind, m, base):
         )
     if kind == "image":
         return Span(kind, s, e, {"alt": m.group(1), "src": m.group(2)})
+    if kind == "tag":
+        return Span(kind, s, e, {"name": m.group(1)})
     return Span(kind, s, e, {})
 
 
@@ -86,3 +89,15 @@ def parse_line_spans(line, line_start, in_fence):
             )
         ], in_fence
     return _scan_inline(line, line_start), in_fence
+
+
+def parse_spans(text):
+    """Parse a whole document. Character offsets are absolute."""
+    spans = []
+    in_fence = False
+    offset = 0
+    for line in text.split("\n"):
+        line_spans, in_fence = parse_line_spans(line, offset, in_fence)
+        spans.extend(line_spans)
+        offset += len(line) + 1  # +1 for the '\n' consumed by split
+    return spans
